@@ -1,0 +1,84 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User account and role information",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "client_approved", "client_pending"] },
+        "businessName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "ApiKey": {
+      "title": "API Key",
+      "description": "API credentials for B2B users",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "key": { "type": "string" },
+        "label": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "key", "status", "createdAt"]
+    },
+    "Village": {
+      "title": "Village Data",
+      "description": "Village-level address and demographic information",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "district": { "type": "string" },
+        "state": { "type": "string" },
+        "pincode": { "type": "string" },
+        "populationTotal": { "type": "number" },
+        "populationMale": { "type": "number" },
+        "populationFemale": { "type": "number" },
+        "populationChildren": { "type": "number" },
+        "coordinates": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        }
+      },
+      "required": ["name", "district", "state", "pincode"]
+    },
+    "UsageLog": {
+      "title": "API Usage Log",
+      "description": "Tracks API calls per user/key",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "apiKey": { "type": "string" },
+        "endpoint": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "apiKey", "timestamp"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "Collection of user profiles"
+    },
+    "apiKeys/{keyId}": {
+      "schema": "ApiKey",
+      "description": "Collection of API keys"
+    },
+    "villages/{villageId}": {
+      "schema": "Village",
+      "description": "Collection of village address data"
+    },
+    "usageLogs/{logId}": {
+      "schema": "UsageLog",
+      "description": "Collection of API usage records"
+    }
+  }
+}

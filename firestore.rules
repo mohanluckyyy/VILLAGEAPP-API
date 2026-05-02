@@ -1,0 +1,113 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Role-based helpers
+    function getUserData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'veesammallarao3@gmail.com' ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         getUserData(request.auth.uid).role == 'admin')
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // --- Users Collection ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+             data.keys().size() >= 5 &&
+             data.email is string && data.email.size() <= 255 &&
+             data.displayName is string && data.displayName.size() <= 100 &&
+             data.role in ['admin', 'client_approved', 'client_pending'] &&
+             data.createdAt == request.time &&
+             data.updatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      
+      allow create: if isSignedIn() && 
+                      isValidId(userId) && 
+                      isValidUser(incoming()) && 
+                      incoming().email == request.auth.token.email;
+      
+      allow update: if (isOwner(userId) || isAdmin()) && 
+                      (
+                        isAdmin() || 
+                        (
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'businessName', 'updatedAt']) &&
+                          incoming().updatedAt == request.time &&
+                          incoming().role == existing().role // Role immutability for clients
+                        )
+                      );
+    }
+
+    // --- API Keys Collection ---
+    function isValidApiKey(data) {
+      return data.keys().hasAll(['userId', 'key', 'status', 'createdAt', 'label']) &&
+             data.userId == request.auth.uid &&
+             data.key is string && data.key.size() <= 128 &&
+             data.status in ['active', 'revoked'] &&
+             data.createdAt == request.time &&
+             data.label is string && data.label.size() <= 50;
+    }
+
+    match /apiKeys/{keyId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      
+      allow create: if isSignedIn() && isValidId(keyId) && isValidApiKey(incoming());
+      
+      allow update: if isSignedIn() && 
+                      (existing().userId == request.auth.uid || isAdmin()) &&
+                      incoming().diff(existing()).affectedKeys().hasOnly(['status', 'label']) &&
+                      (incoming().status in ['active', 'revoked']);
+    }
+
+    // --- Villages (Reference Data) ---
+    match /villages/{villageId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // --- Usage Logs ---
+    match /usageLogs/{logId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAdmin(); // In this architecture, logs are created by system/admin
+    }
+  }
+}
